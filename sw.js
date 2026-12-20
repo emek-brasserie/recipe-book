@@ -1,7 +1,7 @@
 // Service worker של ספר המתכונים. נכתב על ידי מתן להב.
 // הדף נטען קודם מהרשת (עד 4 שניות) כדי שעדכונים יגיעו מיד, ואם אין קליטה הוא נטען מהעותק שבמכשיר.
 // VERSION ו-SHELL נכתבים על ידי scripts/configure.py. גרסה חדשה בכל הרצה = הטלפונים מקבלים את העדכון.
-const VERSION = 'book-20261220234451';
+const VERSION = 'book-20261220235200';
 const SHELL = ["./", "./index.html", "./recipes-lib.js", "./manifest.webmanifest", "./icons/icon-192.png", "./logo.png"];
 
 self.addEventListener('install', e => {
