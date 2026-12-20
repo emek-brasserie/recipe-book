@@ -297,6 +297,17 @@
   header .logo-white{ filter:brightness(0) invert(1); }
   header .logo-badge{ display:inline-block; background:#fff; border-radius:12px; padding:6px 14px; line-height:0; }
   header .logo-badge .logo{ height:30px; }
+  /* עמק: הצעות השלמה מתחת לחיפוש */
+  .suggest{ position:absolute; inset-inline:16px; top:calc(100% - 4px); z-index:30; background:#fff; border:1px solid var(--line-strong); border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.12); overflow:hidden; max-height:60vh; overflow-y:auto; }
+  .suggest[hidden]{ display:none; }
+  .sug{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; width:100%; padding:12px 16px; min-height:46px; border:0; border-bottom:1px solid var(--line); background:none; font:inherit; font-size:16px; text-align:start; color:var(--text); cursor:pointer; }
+  .sug:last-child{ border-bottom:0; }
+  .sug:hover, .sug.on{ background:var(--brand-soft); }
+  .sug b{ font-weight:700; }
+  .sug .c{ font-size:12px; color:var(--text-dim); flex:none; }
+  /* עמק: המספר בטאב בבועה, כדי ש"עמדה 1" עם 1 לא ייראה "11" */
+  .tab .n{ display:inline-block; min-width:20px; padding:0 6px; border-radius:10px; background:rgba(0,0,0,.08); font-size:12px; line-height:20px; text-align:center; unicode-bidi:isolate; }
+  .tab.active .n{ background:rgba(255,255,255,.22); }
   .credit{ text-align:center; font-size:11px; color:var(--text-dim); opacity:.5; margin:22px 0 6px; }
   header .wordmark{ color:#fff; font-size:24px; font-weight:500; letter-spacing:.02em; line-height:1.2; }
 </style>
@@ -308,7 +319,8 @@
 </header>
 <div class="app">
   <div class="sticky">
-    <input class="search" id="search" type="search" placeholder="חיפוש מתכון, מצרך או הערה..." autocomplete="off" enterkeyhint="search">
+    <input class="search" id="search" type="search" placeholder="חיפוש מתכון, מצרך או הערה..." autocomplete="off" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-controls="suggest" aria-expanded="false">
+    <div class="suggest" id="suggest" role="listbox" hidden></div><!-- עמק -->
   </div>
   <div class="tabs" id="tabs"></div>
   <div class="recent" id="recent" hidden></div>
@@ -1253,7 +1265,49 @@ function openPrep(){
 }
 
 // ---- אתחול ----
-document.getElementById('search').addEventListener('input', () => { render(); renderRecent(); });
+document.getElementById('search').addEventListener('input', () => { render(); renderRecent(); renderSuggest(); });
+// עמק: הצעות השלמה – מהאות הראשונה מוצגים מתכונים ששמם מתחיל במה שהוקלד (אחר כך מילה בשם שמתחילה בזה)
+const sugBox = document.getElementById('suggest'), searchIn = document.getElementById('search');
+let sugIdx = -1;
+const sugNorm = t => String(t || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/[״"׳']/g, '').trim().toLowerCase();
+function hideSuggest(){ sugBox.hidden = true; sugIdx = -1; searchIn.setAttribute('aria-expanded', 'false'); }
+function renderSuggest(){
+  const q = sugNorm(searchIn.value);
+  if(!q){ hideSuggest(); return; }
+  const seen = new Set(), hits = [];
+  const add = (r, rank) => { const k = keyOf(r); if(!seen.has(k)){ seen.add(k); hits.push({ r, rank }); } };
+  recipes.filter(r => !r.repoOnly).forEach(r => {
+    const t = sugNorm(r.title);
+    if(t.startsWith(q)) add(r, 0);
+    else if(t.split(/[\s\-–(]+/).some(w => w.startsWith(q))) add(r, 1);
+  });
+  hits.sort((a, b) => (a.rank - b.rank) || a.r.title.localeCompare(b.r.title, 'he'));
+  const top = hits.slice(0, 8);
+  if(!top.length){ hideSuggest(); return; }
+  sugIdx = -1;
+  sugBox.replaceChildren(...top.map(({ r }, i) => {
+    const b = el('button', 'sug'); b.type = 'button'; b.setAttribute('role', 'option'); b.id = 'sug-' + i;
+    const name = el('span'), t = r.title, j = sugNorm(t).indexOf(q);
+    if(j >= 0){ name.append(t.slice(0, j), el('b', null, t.slice(j, j + q.length)), t.slice(j + q.length)); } else name.textContent = t;
+    b.append(name, el('span', 'c', r.cat));
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.onclick = () => { hideSuggest(); openRecipe(keyOf(r)); pushRecent(keyOf(r)); searchIn.blur(); };
+    return b;
+  }));
+  sugBox.hidden = false; searchIn.setAttribute('aria-expanded', 'true');
+}
+searchIn.addEventListener('keydown', e => {
+  if(sugBox.hidden) return;
+  const items = [...sugBox.children];
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault(); sugIdx = (sugIdx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items.forEach((n, i) => n.classList.toggle('on', i === sugIdx)); searchIn.setAttribute('aria-activedescendant', items[sugIdx].id);
+  } else if(e.key === 'Enter' && sugIdx >= 0){ e.preventDefault(); items[sugIdx].click(); }
+  else if(e.key === 'Escape'){ hideSuggest(); }
+  else if(e.key === 'Enter'){ hideSuggest(); searchIn.blur(); }
+});
+searchIn.addEventListener('focus', renderSuggest);
+searchIn.addEventListener('blur', () => setTimeout(hideSuggest, 150));
 const toTop = el('button', 'to-top', '↑'); toTop.type = 'button'; toTop.hidden = true; toTop.setAttribute('aria-label', 'חזרה למעלה');
 toTop.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 document.body.append(toTop);
