@@ -486,6 +486,7 @@ async function load(){
   if(acc){
     t = acc.csv || ''; data = parseTable(t);
     if(data){ source = 'sheet'; stamp = now(); try{ localStorage.setItem(SHEET_CACHE_KEY, JSON.stringify({ t, ts: stamp })); }catch(e){} }
+    else if(parseCSV(t).slice(1).every(r => !r.join('').trim())){ data = []; source = 'sheet'; stamp = now(); try{ localStorage.removeItem(SHEET_CACHE_KEY); }catch(e){} }   // עמק: גיליון ריק = ספר ריק, לא "אין חיבור"
   }else if(USE_SHEET && direct && SHEET_ID){
     try{
       t = await fetchText(SHEET_CSV_URL, SHEET_TIMEOUT_MS);
